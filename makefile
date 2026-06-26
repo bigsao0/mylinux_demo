@@ -2,22 +2,44 @@ SRC:=./src
 BUILD:=./build
 INCLUDE:=./$(SRC)/include
 
+LD:=ld
+LDFLAGS:=-melf_i386
+LDFLAGS+=-static
+LDFLAGS+=-Ttext 0x10000
+
 $(BUILD)/%.bin : $(SRC)/%.asm
 	$(shell mkdir -p $(dir $@))
 	nasm -fbin $< -o $@
 
+$(BUILD)/%.o : $(SRC)/%.asm
+	$(shell mkdir -p $(dir $@))
+	nasm -felf32 $< -o $@
+
+$(BUILD)/kernel.elf : $(BUILD)/kernel/start.o
+	$(shell mkdir -p $(dir $@))
+	$(LD) $(LDFLAGS) $^ -o $@
+
+$(BUILD)/system.bin : $(BUILD)/kernel.elf
+	$(shell mkdir -p $(dir $@))
+	objcopy -Obinary $< $@
+
 $(BUILD)/master.img : \
 	$(BUILD)/boot/boot.bin \
-	$(BUILD)/boot/loader.bin
+	$(BUILD)/boot/loader.bin \
+	$(BUILD)/system.bin
 	yes | bximage -func=create -hd=16 -imgmode=flat -q -sectsize=512 $@
 	dd if=$(BUILD)/boot/boot.bin of=$@ bs=512 conv=notrunc count=1 seek=0
 	dd if=$(BUILD)/boot/loader.bin of=$@ bs=512 conv=notrunc count=4 seek=2
+	dd if=$(BUILD)/system.bin of=$@ bs=512 conv=notrunc count=200 seek=10
 
 qemu : $(BUILD)/master.img
 	qemu-system-i386 \
 	-m 32M \
 	-hda $< \
 	-boot c
+
+bochs : $(BUILD)/master.img
+	bochs -q
 
 .PHONY : clean
 clean:
