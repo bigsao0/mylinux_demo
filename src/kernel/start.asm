@@ -1,7 +1,10 @@
 [bits 32]
 
 section .text
+
+extern kernel_init
+
 global _start
 _start:
-    mov byte [0xb8000], 'Q'
+    call kernel_init
     jmp $
